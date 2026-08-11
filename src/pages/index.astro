@@ -1,0 +1,80 @@
+---
+// This inline call asks Astro to allow inline <style> ELEMENTS at runtime.
+// kind: "element" -> style-src-elem, kind: "attribute" -> style-src-attr.
+// Even with this, the emitted CSP keeps the page's style hashes in
+// style-src-elem, so 'unsafe-inline' is ignored by the browser.
+Astro.csp?.insertStyleResource({ resource: "'unsafe-inline'", kind: "element" });
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Astro CSP style-src-elem repro</title>
+  </head>
+  <body>
+    <h1>CSP <code>style-src-elem</code> + <code>'unsafe-inline'</code> repro</h1>
+
+    <p id="status">Checking whether the runtime-injected &lt;style&gt; applied…</p>
+
+    <!--
+      A box whose colour is ONLY set by the runtime-injected <style> element.
+      If the style is applied, it turns green. If CSP blocks it, it stays red.
+    -->
+    <div id="probe">probe</div>
+
+    <p>
+      Open the console: you'll see a CSP violation for
+      <code>style-src-elem</code>. Inspect the page's
+      <code>&lt;meta http-equiv="content-security-policy"&gt;</code> — the
+      <code>style-src-elem</code> directive contains <code>'sha256-…'</code>
+      hashes, which makes the browser ignore the <code>'unsafe-inline'</code>
+      we requested.
+    </p>
+
+    <!--
+      A component-scoped style. Astro hashes this and puts the hash into
+      style-src-elem, which is what silently disables 'unsafe-inline'.
+    -->
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+        max-width: 40rem;
+      }
+      #probe {
+        padding: 1rem;
+        border-radius: 8px;
+      }
+    </style>
+
+    <script is:inline>
+      // Simulate Civic Cookie Control: inject a whole <style> element at
+      // runtime whose class names are session-random, so its contents can
+      // never be hashed at build time.
+      const rand = "ccc-" + Math.random().toString(36).slice(2);
+      const style = document.createElement("style");
+      style.textContent =
+        "#probe.__C__ { background: #d6f5d6; color: #0a5; }".replaceAll(
+          "__C__",
+          rand,
+        );
+      document.head.appendChild(style);
+      document.getElementById("probe").classList.add(rand);
+
+      // Report whether the injected style actually took effect.
+      requestAnimationFrame(() => {
+        const bg = getComputedStyle(document.getElementById("probe"))
+          .backgroundColor;
+        const applied = bg === "rgb(214, 245, 214)";
+        const status = document.getElementById("status");
+        status.textContent = applied
+          ? "OK: runtime <style> applied (unsafe-inline worked)."
+          : "BLOCKED: runtime <style> was rejected by CSP (unsafe-inline ignored due to hashes).";
+        document.getElementById("probe").style.outline = applied
+          ? "2px solid green"
+          : "2px solid red";
+      });
+    </script>
+  </body>
+</html>
