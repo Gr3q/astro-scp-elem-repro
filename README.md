@@ -5,7 +5,7 @@ Minimal reproduction for
 
 ## The problem
 
-A third-party widget (in my case **Civic Cookie Control**) injects a whole
+A third-party widget injects a whole
 `<style>` **element** at runtime. Its contents contain **session-random class
 names**, so the CSS is different on every page load and can never be hashed at
 build time.
